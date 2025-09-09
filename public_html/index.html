@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Employee Form </title>
+  <!-- Bootstrap 5 CSS CDN -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <style>
+    body {
+      background-color: #f8f9fa;
+    }
+    .form-container {
+      max-width: 600px;
+      margin: 40px auto;
+      padding: 25px;
+      background: white;
+      border-radius: 8px;
+      box-shadow: 0 0 15px rgba(0,0,0,0.1);
+    }
+    .btn-group > button {
+      min-width: 100px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container form-container">
+    <h3 class="mb-4 text-center">Employee Data Form</h3>
+    <form id="empForm" autocomplete="off" novalidate>
+      <div class="mb-3">
+        <label for="empId" class="form-label">Employee ID</label>
+        <input type="text" class="form-control" id="empId" placeholder="Enter Employee ID" required />
+        <div class="invalid-feedback">Employee ID is required.</div>
+      </div>
+      <div class="mb-3">
+        <label for="empName" class="form-label">Employee Name</label>
+        <input type="text" class="form-control" id="empName" placeholder="Enter Employee Name" required disabled />
+        <div class="invalid-feedback">Employee Name is required.</div>
+      </div>
+      <div class="mb-3">
+        <label for="salary" class="form-label">Salary</label>
+        <input type="number" class="form-control" id="salary" placeholder="Enter Salary" min="0" required disabled />
+        <div class="invalid-feedback">Salary is required and must be a positive number.</div>
+      </div>
+      <div class="mb-3">
+        <label for="hra" class="form-label">HRA</label>
+        <input type="number" class="form-control" id="hra" placeholder="Enter HRA" min="0" required disabled />
+        <div class="invalid-feedback">HRA is required and must be a positive number.</div>
+      </div>
+      <div class="mb-3">
+        <label for="da" class="form-label">DA</label>
+        <input type="number" class="form-control" id="da" placeholder="Enter DA" min="0" required disabled />
+        <div class="invalid-feedback">DA is required and must be a positive number.</div>
+      </div>
+      <div class="mb-3">
+        <label for="deduction" class="form-label">Deduction</label>
+        <input type="number" class="form-control" id="deduction" placeholder="Enter Deduction" min="0" required disabled />
+        <div class="invalid-feedback">Deduction is required and must be a positive number.</div>
+      </div>
+
+      <div class="d-flex justify-content-between btn-group">
+        <button type="button" id="saveBtn" class="btn btn-success" disabled>Save</button>
+        <button type="button" id="changeBtn" class="btn btn-primary" disabled>Change</button>
+        <button type="button" id="resetBtn" class="btn btn-secondary" disabled>Reset</button>
+      </div>
+    </form>
+    <div id="message" class="mt-3"></div>
+  </div>
+
+  <!-- Bootstrap 5 JS Bundle CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+  <script>
+    // === CONFIGURATION ===
+    const config = {
+      baseUrl: "http://localhost:8080/jsonpowerdb", // Change if your server URL is different
+      database: "EMP-DB",
+      relation: "EmpData",
+      token: "YOUR_TOKEN_HERE" // Replace with your actual token
+    };
+
+    // === DOM Elements ===
+    const empId = document.getElementById("empId");
+    const empName = document.getElementById("empName");
+    const salary = document.getElementById("salary");
+    const hra = document.getElementById("hra");
+    const da = document.getElementById("da");
+    const deduction = document.getElementById("deduction");
+
+    const saveBtn = document.getElementById("saveBtn");
+    const changeBtn = document.getElementById("changeBtn");
+    const resetBtn = document.getElementById("resetBtn");
+
+    const messageDiv = document.getElementById("message");
+
+    // === Utility Functions ===
+    function showMessage(msg, type = "info") {
+      messageDiv.innerHTML = `<div class="alert alert-${type}" role="alert">${msg}</div>`;
+    }
+
+    function clearMessage() {
+      messageDiv.innerHTML = "";
+    }
+
+    function setFormFieldsEnabled(enabled) {
+      empName.disabled = !enabled;
+      salary.disabled = !enabled;
+      hra.disabled = !enabled;
+      da.disabled = !enabled;
+      deduction.disabled = !enabled;
+    }
+
+    function setButtons(saveEnabled, changeEnabled, resetEnabled) {
+      saveBtn.disabled = !saveEnabled;
+      changeBtn.disabled = !changeEnabled;
+      resetBtn.disabled = !resetEnabled;
+    }
+
+    function resetForm() {
+      clearMessage();
+      document.getElementById("empForm").reset();
+      empId.disabled = false;
+      setFormFieldsEnabled(false);
+      setButtons(false, false, false);
+      empId.focus();
+      clearValidation();
+    }
+
+    function clearValidation() {
+      [empId, empName, salary, hra, da, deduction].forEach(input => {
+        input.classList.remove("is-invalid");
+      });
+    }
+
+    function validateFormFields() {
+      clearValidation();
+      let valid = true;
+
+      if (!empName.value.trim()) {
+        empName.classList.add("is-invalid");
+        valid = false;
+      }
+      if (!salary.value || Number(salary.value) < 0) {
+        salary.classList.add("is-invalid");
+        valid = false;
+      }
+      if (!hra.value || Number(hra.value) < 0) {
+        hra.classList.add("is-invalid");
+        valid = false;
+      }
+      if (!da.value || Number(da.value) < 0) {
+        da.classList.add("is-invalid");
+        valid = false;
+      }
+      if (!deduction.value || Number(deduction.value) < 0) {
+        deduction.classList.add("is-invalid");
+        valid = false;
+      }
+
+      return valid;
+    }
+
+    function validateEmpId() {
+      empId.classList.remove("is-invalid");
+      if (!empId.value.trim()) {
+        empId.classList.add("is-invalid");
+        return false;
+      }
+      return true;
+    }
+
+    // === JSONPowerDB API Calls ===
+
+    async function fetchEmployeeById(id) {
+      const url = `${config.baseUrl}/api/v1/databases/${config.database}/relations/${config.relation}/tuples/${encodeURIComponent(id)}`;
+      try {
+        const response = await fetch(url, {
+          method: "GET",
+          headers: {
+            "Authorization": `Bearer ${config.token}`,
+            "Content-Type": "application/json"
+          }
+        });
+        if (response.status === 404) {
+          return null; // Not found
+        }
+        if (!response.ok) {
+          throw new Error(`Error fetching data: ${response.statusText}`);
+        }
+        const data = await response.json();
+        return data;
+      } catch (error) {
+        showMessage(error.message, "danger");
+        return null;
+      }
+    }
+
+    async function saveEmployee(data) {
+      const url = `${config.baseUrl}/api/v1/databases/${config.database}/relations/${config.relation}/tuples`;
+      try {
+        const response = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${config.token}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(data)
+        });
+        if (!response.ok) {
+          const err = await response.json();
+          throw new Error(err.message || "Failed to save data");
+        }
+        showMessage("Employee data saved successfully!", "success");
+        resetForm();
+      } catch (error) {
+        showMessage(error.message, "danger");
+      }
+    }
+
+    async function updateEmployee(id, data) {
+      const url = `${config.baseUrl}/api/v1/databases/${config.database}/relations/${config.relation}/tuples/${encodeURIComponent(id)}`;
+      try {
+        const response = await fetch(url, {
+          method: "PUT",
+          headers: {
+            "Authorization": `Bearer ${config.token}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(data)
+        });
+        if (!response.ok) {
+          const err = await response.json();
+          throw new Error(err.message || "Failed to update data");
+        }
+        showMessage("Employee data updated successfully!", "success");
+        resetForm();
+      } catch (error) {
+        showMessage(error.message, "danger");
+      }
+    }
+
+    function fillForm(data) {
+      empName.value = data.name || "";
+      salary.value = data.salary || "";
+      hra.value = data.hra || "";
+      da.value = data.da || "";
+      deduction.value = data.deduction || "";
+    }
+
+    // === Event Handlers ===
+
+    async function onEmpIdEntered() {
+      clearMessage();
+      if (!validateEmpId()) {
+        setButtons(false, false, false);
+        setFormFieldsEnabled(false);
+        return;
+      }
+      const id = empId.value.trim();
+
+      const empData = await fetchEmployeeById(id);
+
+      if (empData === null) {
+        // New ID
+        setButtons(true, false, true);
+        setFormFieldsEnabled(true);
+        empName.focus();
+        empName.value = "";
+        salary.value = "";
+        hra.value = "";
+        da.value = "";
+        deduction.value = "";
+      } else {
+        // Existing ID
+        fillForm(empData);
+        empId.disabled = true;
+        setFormFieldsEnabled(true);
+        setButtons(false, true, true);
+        empName.focus();
+      }
+    }
+
+    async function onSaveClicked() {
+      clearMessage();
+      if (!validateFormFields()) {
+        showMessage("Please fill all fields correctly before saving.", "warning");
+        return;
+      }
+      const data = {
+        id: empId.value.trim(),
+        name: empName.value.trim(),
+        salary: Number(salary.value),
+        hra: Number(hra.value),
+        da: Number(da.value),
+        deduction: Number(deduction.value)
+      };
+      await saveEmployee(data);
+    }
+
+    async function onChangeClicked() {
+      clearMessage();
+      if (!validateFormFields()) {
+        showMessage("Please fill all fields correctly before updating.", "warning");
+        return;
+      }
+      const id = empId.value.trim();
+      const data = {
+        id: id,
+        name: empName.value.trim(),
+        salary: Number(salary.value),
+        hra: Number(hra.value),
+        da: Number(da.value),
+        deduction: Number(deduction.value)
+      };
+      await updateEmployee(id, data);
+    }
+
+    function onResetClicked() {
+      resetForm();
+    }
+
+    // === Initialization ===
+    function init() {
+      resetForm();
+
+      empId.addEventListener("keydown", async (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          await onEmpIdEntered();
+        }
+      });
+
+      empId.addEventListener("blur", async () => {
+        if (empId.value.trim()) {
+          await onEmpIdEntered();
+        }
+      });
+
+      saveBtn.addEventListener("click", onSaveClicked);
+      changeBtn.addEventListener("click", onChangeClicked);
+      resetBtn.addEventListener("click", onResetClicked);
+    }
+
+    window.onload = init;
+  </script>
+</body>
+</html>
+
